@@ -14,3 +14,12 @@ Tested on the page's built in simulated gels: every plotted value, range, contro
 
 ## Visual direction (current default theme: Hydrophobic glass)
 Inspired by two reference images of water shaped glass molecules and a glass sphere in a sphere. Deep steel blue scene, content on frosted glass slabs, the gel inside a glass sphere, fine water droplets, one ice cyan accent, sharp and scaled for 4K. Full notes in `../docs/DESIGN_DIRECTION_HYDROPHOBIC_GLASS.md`. The earlier sapphire and jade, ocean, slate, graphite and colour blind safe themes remain in the Customize panel.
+
+## Step 6, Compare (`proteinquant_compare.html`)
+Your current protein quant page with one new section at the end, "06 Compare". It only reads results the page already calculated, so it never changes a lane, a curve or a number. When the same CSVs were loaded into the page with and without this section, every concentration, 95 % range and pair verdict came out the same.
+
+- **Samples you choose:** tick samples from one gel or several to get a dot plot with 95 % ranges and a table of the pairs you picked. The verdicts are the same ones Step 5 gives.
+- **Same sample, different dilutions:** tick a sample name to pick its lanes on every gel, or tick single lanes by hand. A plot of mg/L against µL of original sample shows whether the readings are linear. On one gel this uses the page's own Step 4 dilution rule, and gives the same verdicts. Across gels, the allowed spread uses the total scatter of those gels, the same scatter Step 5 uses for samples on different gels. This cross gel version is an extension of the page's rules and still needs a statistical check.
+- **Standard curves side by side:** overlay the recta patró in use, saved control gels and each sample gel's curve, with their control bands. Tables compare A, b and the working range, show how two curves would read the same band (a reading aid, not a statistical test), and compare control bands against a reference curve you choose.
+
+CSV and SVG downloads, English and Catalan, works on a phone screen, hidden when printing. To rebuild it from a newer page, run `python3 layer_sources/build_compare.py your_page.html proteinquant_compare.html`. The sources are `layer_sources/compare.js` and `compare.css`.

@@ -1,0 +1,26 @@
+/* step 6: compare (read only) */
+#compare .cmp-box{ border:1px solid var(--line); border-radius:var(--r-md); background:#fff; padding:14px 18px; margin:16px 0; box-shadow:var(--shadow) }
+#compare .cmp-box>summary{ cursor:pointer; font-weight:700; color:var(--ink); font-size:16px; list-style-position:inside }
+#compare .cmp-tools{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0 }
+#compare .cmp-tools .btn{ padding:6px 12px; font-size:13px }
+#compare .cmp-pick{ display:flex; flex-wrap:wrap; gap:6px 8px; margin:8px 0 12px }
+#compare .cmp-chip{ display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border:1px solid var(--line); border-radius:16px; background:#fff; font-size:13px; cursor:pointer; min-height:28px }
+#compare .cmp-chip:has(input:checked){ border-color:var(--ink); background:var(--blue100) }
+#compare .cmp-chip input{ margin:0; accent-color:var(--werfen) }
+#compare .cmp-chip i, #compare .cmp-key i, #compare .cmp-sw{ display:inline-block; width:10px; height:10px; border-radius:50%; flex:none }
+#compare .cmp-sw{ margin-right:6px; vertical-align:0 }
+#compare .cmp-key{ display:inline-flex; align-items:center; gap:6px; margin-right:14px }
+#compare .cmp-groups{ display:grid; gap:10px; margin:8px 0 12px }
+#compare .cmp-group{ border:1px solid var(--line); border-radius:var(--r-sm); padding:8px 10px; background:var(--soft) }
+#compare .cmp-ghead{ display:flex; align-items:center; gap:8px; margin-bottom:6px; cursor:pointer }
+#compare .cmp-group .cmp-chip{ margin:2px 6px 2px 0 }
+#compare .cmp-fig{ margin:8px 0 }
+#compare .cmp-sum{ font-size:14px; color:var(--ink); margin:6px 0 }
+#compare .cmp-h4{ margin:18px 0 6px; color:var(--ink); font-size:14px }
+#compare table.cmp-tab{ table-layout:auto; font-size:13px }
+#compare table.cmp-tab th, #compare table.cmp-tab td{ padding:5px 8px; text-align:right; border-bottom:1px solid var(--line); white-space:nowrap }
+#compare table.cmp-tab th{ background:var(--werfen); color:#fff; font-weight:700 }
+#compare table.cmp-tab .l{ text-align:left; white-space:normal }
+#compare .actions{ display:flex; flex-wrap:wrap; gap:8px; margin-top:10px }
+#compare .note.warn{ border-left-color:var(--orange); background:var(--orange-tint); color:var(--orange-deep) }
+@media print{ #compare{ display:none } }
