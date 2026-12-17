@@ -2165,6 +2165,9 @@ function analyse(gel, rows, rf, tol, kept) {
    So, with sdB the lane to lane SD and sc the scale part (sdTot^2 = sdB^2 + sc^2) of the curve:  sd of a mean = sqrt(sdB^2 / n + sc^2).
    Two samples on the same gel differ if their ratio exceeds 10^(2 sqrt(sdB^2 / n1 + sdB^2 / n2)): with n1 = n2 = 1 this is the old 10^(2 sqrt(2) sdB). */
 const AVG_KEY = n => String(n == null ? "" : n).trim().replace(/\s+/g, " ").toLowerCase();
+/* Averaging: lanes are the same sample only when they share the typed name AND the dilution. "Sample 1" at 1:5 and at 1:10
+   stay apart (the dilution series check below still puts them side by side). An empty dilution counts as 1:1. */
+const avgName = r => String(nameOf0(r) == null ? "" : nameOf0(r)).trim() + (r.dil > 1 ? " (1:" + fmtN(r.dil) + ")" : "");
 function mergeLanes(ms0, c) {
   /* A lane above the working range is an extrapolation. When the same sample also has a lane INSIDE the range that carries a
      different amount of sample (another dilution or another volume), only the lanes inside the range make the mean.
@@ -2172,14 +2175,14 @@ function mergeLanes(ms0, c) {
   const inR = ms0.filter(r => r.zone === "ok"), mixed = new Set(ms0.map(r => +sampleLoad(r).toPrecision(6))).size > 1;
   const ms = mixed && inR.length && inR.length < ms0.length ? inR : ms0;
   const n = ms.length, sd = c.bandSd, sc2 = Math.max(0, c.sdTot * c.sdTot - sd * sd), sdT = Math.sqrt(sd * sd / n + sc2), k = Math.pow(10, 2 * sdT);
-  const vals = ms.map(r => r.mgL), mean = vals.reduce((a, v) => a + v, 0) / n, base = String(nameOf0(ms[0])).trim(), above = ms.find(r => r.zone === "above");
+  const vals = ms.map(r => r.mgL), mean = vals.reduce((a, v) => a + v, 0) / n, base = avgName(ms[0]), above = ms.find(r => r.zone === "above");
   return { type: "sample", lane: ms[0].lane, name: base + " (n=" + n + ")", base, mgL: mean, lo: mean / k, hi: mean * k, n, lanes: ms.map(r => r.lane),
            members: ms0.map(r => ({ lane: r.lane, mgL: r.mgL, dil: r.dil, out: ms.indexOf(r) < 0 })), flag: above ? above.flag : "ok", zone: above ? "above" : "ok", sdT, spread: Math.max(...vals) / Math.min(...vals),
            vol: ms.reduce((a, r) => a + (r.vol || 0), 0) / n, loq: ms[0].loq };
 }
 function groupByName(rows) {
   const by = {}, order = [];
-  rows.forEach(r => { const k = AVG_KEY(nameOf0(r)) || ("lane" + r.lane); if (!by[k]) { by[k] = []; order.push(k); } by[k].push(r); });
+  rows.forEach(r => { const k = (AVG_KEY(nameOf0(r)) && AVG_KEY(avgName(r))) || ("lane" + r.lane); if (!by[k]) { by[k] = []; order.push(k); } by[k].push(r); });
   return order.map(k => by[k]);
 }
 function chartView(S) {                              /* what the bar chart shows: one bar per sample name when averaging is on */
@@ -2213,10 +2216,10 @@ function compareSamples(S, avgOverride) {
     });
     return { name: r.name, mgL: r.mgL, lo: r.lo, hi: r.hi, best: 1 + higher, worst: N - lower, ties, above: r.zone === "above", n: r.n || 1, members: r.members || null };
   });
-  const by = {}; S.L.filter(r => r.type === "sample" && AVG_KEY(nameOf0(r))).forEach(r => (by[AVG_KEY(nameOf0(r))] = by[AVG_KEY(nameOf0(r))] || []).push(r));
+  const by = {}; S.L.filter(r => r.type === "sample" && AVG_KEY(nameOf0(r))).forEach(r => (by[AVG_KEY(avgName(r))] = by[AVG_KEY(avgName(r))] || []).push(r));
   const dups = Object.keys(by).map(k => by[k]).filter(g => g.length > 1).map(g => {
     const ok = g.filter(rankable).map(r => r.mgL);
-    return { name: String(nameOf0(g[0])).trim(), lanes: g.map(r => r.lane), usable: ok.length, spread: ok.length > 1 ? Math.max(...ok) / Math.min(...ok) : null };
+    return { name: avgName(g[0]), lanes: g.map(r => r.lane), usable: ok.length, spread: ok.length > 1 ? Math.max(...ok) / Math.min(...ok) : null };
   });
   const ths = pairs.map(p => p.thr);
   return { F, Fx, Fmin: ths.length ? Math.min(...ths) : F, Fmax: ths.length ? Math.max(...ths) : F, sure: F * F, cv: 100 * (Math.pow(10, sd) - 1), abs95: 100 * (Math.pow(10, 2 * c.sdTot) - 1),
@@ -2230,9 +2233,9 @@ function avgGelNote(S, R) {
     (d.spread && d.spread > R.F ? ' <span style="color:var(--warn)">⚠ ' + AT("the lanes differ by ", "els carrils difereixen ") + d.spread.toFixed(2) + AT("×: check them", "×: comprova'ls") + "</span>" : ""));
   const shown = list.slice(0, 6).join("; ") + (list.length > 6 ? AT("; and ", "; i ") + (list.length - 6) + AT(" more", " més") : "");
   return '<div class="note avg-note"><label class="chk"><input type="checkbox" id="avgGel"' + (S.avg ? " checked" : "") + "><span><b>" +
-    AT("The same sample is on more than one lane: ", "La mateixa mostra és en més d'un carril: ") + "</b>" + shown + ". <b>" + AT("Average the lanes that share a name.", "Fes la mitjana dels carrils que comparteixen nom.") + "</b> " +
-    AT("The ranking then uses the mean of the lanes, and its 95 % range gets narrower because the lane to lane scatter averages out (the uncertainty of the gel's scale does not). Every lane stays in the lane table and on the curve. To mark lanes as the same sample, give them the same name in step 2.",
-       "El rànquing fa servir llavors la mitjana dels carrils i el seu interval del 95 % és més estret perquè la dispersió entre carrils es compensa (la incertesa de l'escala del gel no). Tots els carrils continuen a la taula i a la corba. Per marcar carrils com la mateixa mostra, posa'ls el mateix nom al pas 2.") +
+    AT("The same sample is on more than one lane: ", "La mateixa mostra és en més d'un carril: ") + "</b>" + shown + ". <b>" + AT("Average the lanes that share a name and a dilution.", "Fes la mitjana dels carrils que comparteixen nom i dilució.") + "</b> " +
+    AT("The ranking then uses the mean of the lanes, and its 95 % range gets narrower because the lane to lane scatter averages out (the uncertainty of the gel's scale does not). Every lane stays in the lane table and on the curve. To mark lanes as the same sample, give them the same name and the same dilution in step 2. Lanes of one sample at different dilutions are not averaged: see the dilution check instead.",
+       "El rànquing fa servir llavors la mitjana dels carrils i el seu interval del 95 % és més estret perquè la dispersió entre carrils es compensa (la incertesa de l'escala del gel no). Tots els carrils continuen a la taula i a la corba. Per marcar carrils com la mateixa mostra, posa'ls el mateix nom i la mateixa dilució al pas 2. Els carrils d'una mostra a dilucions diferents no es fan la mitjana: mira la comprovació de dilucions.") +
     "</span></label></div>";
 }
 
@@ -4722,11 +4725,11 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var n,r,i,a,
     gels.forEach(function (g) {
       var S = CACHE[g.id]; if (!S || S.mode === "ERR" || !S.curve) return;
       var R = compareSamples(S, AVG_ALL ? true : undefined), t = "G" + (++tag), Rraw = compareSamples(S, false);
-      Rraw.s.forEach(function (r) { var k = AVG_KEY(nameOf0(r)); if (!k) return; var e = rawNames[k] = rawNames[k] || { name: String(nameOf0(r)).trim(), lanes: 0, gels: {} }; e.lanes++; e.gels[t] = 1; });
+      Rraw.s.forEach(function (r) { if (!AVG_KEY(nameOf0(r))) return; var k = AVG_KEY(avgName(r)); var e = rawNames[k] = rawNames[k] || { name: avgName(r), lanes: 0, gels: {} }; e.lanes++; e.gels[t] = 1; });
       used.push({ g: g, S: S, R: R, tag: t }); if (S.curve.provisional) prov = true;
       R.s.forEach(function (r) {
         var n = r.n || 1, sdB = S.curve.bandSd, sc2 = Math.max(0, S.curve.sdTot * S.curve.sdTot - sdB * sdB);
-        items.push({ name: r.name, base: r.base || nameOf0(r), gel: g, tag: t, mgL: r.mgL, lo: r.lo, hi: r.hi, sdB: sdB, sdT: Math.sqrt(sdB * sdB / n + sc2), n: n, multi: false, above: r.zone === "above" });
+        items.push({ name: r.name, base: r.base || avgName(r), gel: g, tag: t, mgL: r.mgL, lo: r.lo, hi: r.hi, sdB: sdB, sdT: Math.sqrt(sdB * sdB / n + sc2), n: n, multi: false, above: r.zone === "above" });
       });
       R.notRanked.forEach(function (r) { notRanked.push({ name: r.name, gel: g, tag: t, flag: r.flag }); });
     });
@@ -4791,9 +4794,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var n,r,i,a,
     var ca = window.i18n && window.i18n.lang === "ca", AT = function (e, c) { return ca ? c : e; };
     var list = G.dups.map(function (d) { return "<b>" + h(d.name) + "</b> (" + d.lanes + AT(" lanes", " carrils") + (d.gels > 1 ? AT(" on ", " en ") + d.gels + AT(" gels", " gels") : AT(", one gel", ", un gel")) + ")"; });
     var shown = list.slice(0, 6).join("; ") + (list.length > 6 ? AT("; and ", "; i ") + (list.length - 6) + AT(" more", " més") : "");
-    return '<div class="note avg-note"><label class="chk"><input type="checkbox" id="avgGlobal"' + (G.avg ? " checked" : "") + "><span><b>" + AT("The same sample appears more than once: ", "La mateixa mostra apareix més d'una vegada: ") + "</b>" + shown + ". <b>" + AT("Average samples that share a name.", "Fes la mitjana de les mostres que comparteixen nom.") + "</b> " +
-      AT("Lanes of the same gel are averaged first; then each gel counts once. The 95 % range is rebuilt from the lane to lane scatter and from each gel's scale uncertainty, so repeats on different gels narrow it less than repeats on one gel. Samples are matched by name (step 2).",
-         "Primer es fa la mitjana dels carrils del mateix gel; després cada gel compta una vegada. L'interval del 95 % es reconstrueix a partir de la dispersió entre carrils i de la incertesa de l'escala de cada gel, així que les repeticions en gels diferents l'estrenyen menys que les d'un sol gel. Les mostres s'emparellen pel nom (pas 2).") + "</span></label></div>";
+    return '<div class="note avg-note"><label class="chk"><input type="checkbox" id="avgGlobal"' + (G.avg ? " checked" : "") + "><span><b>" + AT("The same sample appears more than once: ", "La mateixa mostra apareix més d'una vegada: ") + "</b>" + shown + ". <b>" + AT("Average samples that share a name and a dilution.", "Fes la mitjana de les mostres que comparteixen nom i dilució.") + "</b> " +
+      AT("Lanes of the same gel are averaged first; then each gel counts once. The 95 % range is rebuilt from the lane to lane scatter and from each gel's scale uncertainty, so repeats on different gels narrow it less than repeats on one gel. Samples are matched by name and dilution (step 2).",
+         "Primer es fa la mitjana dels carrils del mateix gel; després cada gel compta una vegada. L'interval del 95 % es reconstrueix a partir de la dispersió entre carrils i de la incertesa de l'escala de cada gel, així que les repeticions en gels diferents l'estrenyen menys que les d'un sol gel. Les mostres s'emparellen pel nom i la dilució (pas 2).") + "</span></label></div>";
   }
   function globalTable(G) {
     var mx = Math.max.apply(null, G.ranked.map(function (x) { return x.hi; }));
