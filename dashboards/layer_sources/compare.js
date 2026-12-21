@@ -64,6 +64,40 @@
   function tick(v) { return v >= 1e6 ? (v / 1e6) + "M" : v >= 1e3 ? (v / 1e3) + "k" : String(+v.toPrecision(3)); }
   var SVGF = ' style="font:11px Verdana,Geneva,sans-serif;fill:#3F4854;width:100%;height:auto;max-width:820px"';
 
+  /* ------------------------------------------------------------------ the same comparison, repeated */
+  /* "new 1:1 (1:5)" -> condition "new 1:1" read at dilution "1:5". The dilution suffix is the one step 5 adds. */
+  function condOf(b) {
+    var t = String(b == null ? "" : b), m = /^(.*?)\s*\(1:\s*([0-9.]+)\s*\)\s*$/.exec(t);
+    return m ? { c: m[1].trim(), d: "1:" + m[2] } : { c: t.trim(), d: "" };
+  }
+  /* Two samples compared more than once (another dilution, another gel) are one family.
+     Each repeat k gives a fold r_k and a bar thr_k = 10^(2 s_k), so s_k = log10(thr_k)/2.
+     The mean of the logs has s = sqrt(sum s_k^2)/n, hence a bar of 10^(2 s) that shrinks with n.
+     Only like for like repeats are pooled: both lanes of a repeat read at the same dilution. */
+  function families(items, pairs) {
+    var fam = {}, ord = [];
+    pairs.forEach(function (p) {
+      var a = condOf(items[p.i].base != null ? items[p.i].base : items[p.i].name);
+      var b = condOf(items[p.j].base != null ? items[p.j].base : items[p.j].name);
+      if (a.d !== b.d || !a.c || !b.c || KEY(a.c) === KEY(b.c)) return;
+      var up = KEY(a.c) < KEY(b.c), A = up ? a.c : b.c, B = up ? b.c : a.c, k = KEY(A) + "\u0000" + KEY(B);
+      if (!fam[k]) { fam[k] = { a: A, b: B, list: [] }; ord.push(k); }
+      fam[k].list.push({ p: p, r: up ? p.ratio : 1 / p.ratio, at: a.d, cross: p.cross });
+    });
+    return ord.map(function (k) { return fam[k]; }).filter(function (f) { return f.list.length > 1; }).map(function (f) {
+      var n = f.list.length, sum = 0, s2 = 0, up = 0;
+      f.list.forEach(function (q) { var L = Math.log10(q.r); sum += L; s2 += Math.pow(Math.log10(q.p.thr) / 2, 2); if (L > 0) up++; });
+      var L = sum / n, thr = Math.pow(10, 2 * Math.sqrt(s2) / n), one = (up === n || up === 0);
+      /* every repeat written in the direction of the combined result, so one that points the other way reads below 1 */
+      f.list.forEach(function (q) { q.v = L >= 0 ? q.r : 1 / q.r; });
+      return {
+        hi: L >= 0 ? f.a : f.b, lo: L >= 0 ? f.b : f.a, list: f.list, n: n,
+        ratio: Math.pow(10, Math.abs(L)), thr: thr, agree: Math.max(up, n - up), oneWay: one,
+        different: one && Math.abs(L) > Math.log10(thr)
+      };
+    });
+  }
+
   /* ------------------------------------------------------------------ 1. samples you choose (step 5 numbers) */
   function itemKey(it) { return it.tag + "|" + it.name; }
   function renderSamples(st) {
@@ -104,15 +138,39 @@
     });
     t += "</table></div>";
     var nd = pr.filter(function (p) { return p.different; }).length;
+    /* the same two samples compared more than once: one verdict over all the repeats */
+    var fam = families(items, pr), ft = "";
+    if (fam.length) {
+      ft = '<h4 class="cmp-h4">' + T("The same comparison, repeated", "La mateixa comparació, repetida") + "</h4>" +
+        '<p class="legend">' + T("When the same two samples are compared more than once, at another dilution or on another gel, the repeats are read together: the folds are averaged on the log scale and the bar to clear shrinks as repeats are added. A gap too small to call in any single pair can be called here, as long as every repeat points the same way. Every repeat is written in the direction of the combined result, so one that points the other way reads below 1. Repeats are only pooled when both lanes of each one were read at the same dilution.", "Quan les mateixes dues mostres es comparen més d'un cop, a una altra dilució o en un altre gel, les repeticions es llegeixen juntes: les vegades es fan mitjana en escala log i el llindar a superar baixa a mesura que s'afegeixen repeticions. Una diferència massa petita per cridar-la en una sola parella es pot cridar aquí, sempre que totes les repeticions apuntin en la mateixa direcció. Cada repetició s'escriu en la direcció del resultat combinat, així que una que apunti al revés queda per sota d'1. Només s'ajunten repeticions en què els dos carrils es van llegir a la mateixa dilució.") + "</p>" +
+        '<div style="overflow-x:auto"><table class="res cmp-tab"><tr><th class="l">' + T("higher", "més alta") + '</th><th class="l">' + T("lower", "més baixa") + "</th><th>" + T("repeats", "repeticions") + '</th><th class="l">' + T("each fold", "cada vegada") + "</th><th>" + T("combined fold", "vegades combinades") + "</th><th>" + T("must exceed", "ha de superar") + '</th><th class="l">' + T("verdict", "veredicte") + "</th></tr>";
+      fam.forEach(function (f) {
+        var each = f.list.map(function (q) { return q.v.toFixed(2) + "×" + (q.at ? " (" + q.at + ")" : "") + (q.cross ? " ‡" : ""); }).join(", ");
+        var v = !f.oneWay
+          ? '<span class="nd">' + T("the repeats disagree", "les repeticions es contradiuen") + "</span>"
+          : f.different
+            ? "<b>" + T("different", "diferents") + "</b> (" + f.agree + T(" of ", " de ") + f.n + T(" agree)", " coincideixen)")
+            : '<span class="nd">' + T("not distinguishable", "no es poden distingir") + "</span>";
+        ft += '<tr><td class="l">' + E(f.hi) + '</td><td class="l">' + E(f.lo) + "</td><td>" + f.n + '</td><td class="l">' + E(each) + "</td><td>" + f.ratio.toFixed(3) + "×</td><td>" + f.thr.toFixed(3) + "×</td><td class=\"l\">" + v + "</td></tr>";
+      });
+      ft += "</table></div>" + (fam.some(function (f) { return f.list.some(function (q) { return q.cross; }); }) ? '<p class="legend">' + T("‡ that repeat compares two gels, so it carries the uncertainty of both scales.", "‡ aquesta repetició compara dos gels, així que porta la incertesa de les dues escales.") + "</p>" : "");
+    }
     host.innerHTML = h + '<div class="cmp-fig" id="cmpSFig">' + g + "</div>" +
       '<p class="legend">' + T("Dot = mg/L, bar = 95 % range. Colour = gel. ", "Punt = mg/L, barra = interval del 95 %. Color = gel. ") + (sel.some(function (x) { return x.above; }) ? T("† above the working range. ", "† per sobre del rang de treball. ") : "") + "</p>" +
-      '<p class="cmp-sum">' + nd + T(" of ", " de ") + pr.length + T(" pairs can be called different. ", " parelles es poden dir diferents. ") + T("Two samples on different gels must differ more, because each gel carries the uncertainty of its own scale (same rule as step 5).", "Dues mostres de gels diferents han de diferir més, perquè cada gel porta la incertesa de la seva pròpia escala (la mateixa regla que el pas 5).") + "</p>" + t +
+      '<p class="cmp-sum">' + nd + T(" of ", " de ") + pr.length + T(" pairs can be called different. ", " parelles es poden dir diferents. ") + T("Two samples on different gels must differ more, because each gel carries the uncertainty of its own scale (same rule as step 5).", "Dues mostres de gels diferents han de diferir més, perquè cada gel porta la incertesa de la seva pròpia escala (la mateixa regla que el pas 5).") + "</p>" + t + ft +
       '<div class="actions"><button type="button" class="btn ghost" data-act="sCsv">' + T("Download this comparison (CSV)", "Baixa aquesta comparació (CSV)") + '</button><button type="button" class="btn ghost" data-act="sSvg">' + T("Download the plot (SVG)", "Baixa el gràfic (SVG)") + "</button></div>";
     host._csv = function () {
       var rows = [[T("sample", "mostra"), T("gel", "gel"), "mg/L", T("range95_low", "interval95_baix"), T("range95_high", "interval95_alt")]];
       sel.forEach(function (it) { rows.push([it.name, it.gel ? it.gel.name : it.tag, +it.mgL.toPrecision(6), +(+it.lo).toPrecision(6), +(+it.hi).toPrecision(6)]); });
       rows.push([]); rows.push([T("sample_a", "mostra_a"), T("sample_b", "mostra_b"), T("fold_a_over_b", "vegades_a_sobre_b"), T("must_exceed", "ha_de_superar"), T("where", "on"), T("called", "veredicte")]);
       pr.forEach(function (p) { rows.push([lab(items[p.i]), lab(items[p.j]), p.ratio.toFixed(3), p.thr.toFixed(3), p.cross ? "across gels" : "same gel", p.different ? "different" : "not distinguishable"]); });
+      if (fam.length) {
+        rows.push([]); rows.push([T("higher", "més alta"), T("lower", "més baixa"), T("repeats", "repeticions"), T("each_fold", "cada_vegada"), T("combined_fold", "vegades_combinades"), T("must_exceed", "ha_de_superar"), T("called", "veredicte")]);
+        fam.forEach(function (f) {
+          rows.push([f.hi, f.lo, f.n, f.list.map(function (q) { return q.v.toFixed(3) + (q.at ? " " + q.at : ""); }).join(" | "), f.ratio.toFixed(3), f.thr.toFixed(3),
+            !f.oneWay ? "repeats disagree" : f.different ? "different" : "not distinguishable"]);
+        });
+      }
       return csv(rows);
     };
   }
