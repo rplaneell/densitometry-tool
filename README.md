@@ -15,3 +15,5 @@ Third party skill added: `skills_external/dashboard-design` from `abdiraimov-ota
 Plot skills: `skills/interactive-scientific-plots` (written from this project: how to add interactive, customizable plots without changing any computed number) and `skills_external/k_dense_scientific_skills` (`scientific-visualization`, `matplotlib`, `seaborn` from `K-Dense-AI/scientific-agent-skills`, MIT).
 
 Animation skills: `skills_external/animation/` (HyperFrames, official GSAP skills, text to Lottie). Guide and library comparison: `docs/ANIMATION_TOOLKIT.md`. Plan for the Hydra dashboard: `docs/INTAKE_PLAN.md`.
+
+Change history deck: `docs/ProtQuant_change_history.pptx` tells the story of the protein quant tool in 16 slides, one per significant change: what it does, why it was needed and how it works. It is written in general terms, with no sample data in it.
